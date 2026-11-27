@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://telegram.org; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Phiếu lệnh</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root { --bg: var(--tg-theme-bg-color, #fff); --fg: var(--tg-theme-text-color, #111); --hint: var(--tg-theme-hint-color, #777);
+    --box: var(--tg-theme-secondary-bg-color, #f0f1f3); --accent: var(--tg-theme-button-color, #2481cc); --green: #12915a; --red: #d33a3a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 10px 12px 18px; background: var(--bg); color: var(--fg); font: 15px/1.35 -apple-system, system-ui, sans-serif; }
+  h1 { font-size: 17px; margin: 0; }
+  .head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  .hint { color: var(--hint); font-size: 13px; }
+  .seg { display: flex; gap: 6px; margin-top: 7px; }
+  .seg button { flex: 1; padding: 8px 4px; border: 2px solid transparent; border-radius: 10px; background: var(--box); color: var(--fg); font: inherit; font-weight: 600; }
+  .seg button.on { border-color: var(--accent); }
+  .seg button.on[data-v=live], .seg button.on[data-v=SHORT] { border-color: var(--red); color: var(--red); }
+  .seg button.on[data-v=LONG] { border-color: var(--green); color: var(--green); }
+  .seg button:disabled { opacity: .35; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 8px; margin-top: 8px; }
+  label { display: block; min-width: 0; }
+  label.wide { grid-column: 1 / -1; }
+  label span { font-size: 13px; color: var(--hint); }
+  input { width: 100%; padding: 8px 10px; margin-top: 2px; border: 1px solid transparent; border-radius: 10px; background: var(--box); color: var(--fg); font: inherit; font-size: 16px; }
+  input:focus { outline: none; border-color: var(--accent); }
+  small { display: block; font-size: 12px; color: var(--hint); min-height: 16px; }
+  .chips { display: flex; gap: 6px; margin-top: 6px; }
+  .chips button { flex: 1; padding: 5px 0; border: 0; border-radius: 8px; background: var(--box); color: var(--fg); font: inherit; font-size: 13px; }
+  #error { color: var(--red); font-weight: 600; min-height: 20px; margin: 6px 0 4px; }
+  #submit { width: 100%; padding: 12px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
+  #submit.live { background: var(--red); }
+  #submit:disabled { opacity: .45; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+  <div class="head"><h1 id="coin">Phiếu lệnh</h1><span class="hint" id="price"></span></div>
+  <div class="seg" id="account"><button data-v="demo">🧪 DEMO</button><button data-v="live">🔴 REAL</button></div>
+  <div class="seg" id="mode"><button data-v="market">⚡ Thị trường</button><button data-v="trigger">⏱ Kích hoạt</button></div>
+  <div class="seg" id="side"><button data-v="LONG">🟢 LONG</button><button data-v="SHORT">🔴 SHORT</button></div>
+  <div class="grid">
+    <label class="wide" id="triggerRow"><span>Giá kích hoạt</span><input id="triggerPx" inputmode="decimal" autocomplete="off"></label>
+    <label id="usdtRow"><span id="usdtLabel">Số USD</span><input id="usdt" inputmode="decimal" autocomplete="off"></label>
+    <label id="levRow"><span id="levLabel">Đòn bẩy</span><input id="leverage" inputmode="numeric" autocomplete="off"></label>
+  </div>
+  <div class="chips" id="usdChips"></div>
+  <div class="grid">
+    <label><span>TP (giá hoặc %)</span><input id="tp" autocomplete="off" placeholder="trống = không đặt"><small id="tpInfo"></small></label>
+    <label><span>SL (giá hoặc %)</span><input id="sl" autocomplete="off" placeholder="trống = không đặt"><small id="slInfo"></small></label>
+  </div>
+  <div id="error"></div>
+  <button id="submit" disabled>Đặt lệnh</button>
+  <script src="app.js"></script>
+</body>
+</html>

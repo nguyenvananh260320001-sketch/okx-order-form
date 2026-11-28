@@ -137,6 +137,11 @@
     for (const button of $('tpChips').children) {
       const value = tpValue(button.dataset.v);
       button.classList.toggle('on', Boolean(value) && $('tp').value === value);
+      // Ghi sẵn giá và % lãi trên vốn lệnh ngay trên nút
+      const name = button.dataset.v === 'tp1' ? '🎯 TP1' : '🏆 TP2';
+      const price = value.endsWith('%') ? (ref && state.side ? ref * (1 + ((state.side === 'SHORT' ? -1 : 1) * parseFloat(value)) / 100) : null) : number(value);
+      const gainPct = price && ref ? (Math.abs(price - ref) / ref) * 100 * (lev || 1) : null;
+      button.textContent = price ? `${name}: ${show(price)}${gainPct ? `\n+${gainPct.toFixed(0)}% vốn` : ''}` : `${name}: ${value}`;
     }
     const live = state.account === 'live';
     const submit = $('submit');

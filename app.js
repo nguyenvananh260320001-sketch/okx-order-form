@@ -89,7 +89,7 @@
     if (!usd) return 'Nhập số USD';
     if (usd > data.maxUsdt) return `Tối đa ${data.maxUsdt} USD mỗi lệnh`;
     if (swap && !(Number.isInteger(lev) && lev >= 1 && lev <= data.maxLev)) return `Đòn bẩy từ 1 đến ${data.maxLev}`;
-    if (swap && data.cross) {
+    if (swap) {
       if (!$('sl').value.trim()) return 'Bắt buộc có SL';
       const sizing = autoSizing(reference());
       if (sizing && sizing.dist * lev > 1.05) return `SL cách ${(sizing.dist * 100).toFixed(2)}%: đòn bẩy tối đa x${Math.max(1, Math.floor(1 / sizing.dist + 0.05))}`;
@@ -132,7 +132,16 @@
       $(`${kind}Info`).textContent = note;
     }
     const passed = state.mode === 'trigger' && data.plan?.side === state.side && number($('triggerPx').value) >= state.price;
-    $('warn').textContent = passed ? '⚠️ Giá đã xuống tới Entry của kèo: lệnh kích hoạt chỉ khớp khi giá quay LÊN lại mốc này.' : '';
+    const warnings = passed ? ['⚠️ Giá đã xuống tới Entry của kèo: lệnh kích hoạt chỉ khớp khi giá quay LÊN lại mốc này.'] : [];
+    // Cô lập: ước tính thanh lý ≈ 1/đòn bẩy - ký quỹ duy trì và phí (~0.6%)
+    const sizingNow = autoSizing(ref);
+    if (swap && !data.cross && lev && sizingNow) {
+      const room = Math.max(0, 1 / lev - 0.006);
+      if (sizingNow.dist >= room) {
+        warnings.push(`☠️ Cô lập x${lev}: giá đi ngược khoảng ${(room * 100).toFixed(1)}% là bị thanh lý, TRƯỚC SL (${(sizingNow.dist * 100).toFixed(1)}%). Mất tối đa vốn lệnh.`);
+      }
+    }
+    $('warn').textContent = warnings.join('\n');
     $('error').textContent = error || '';
     for (const button of $('tpChips').children) {
       const value = tpValue(button.dataset.v);

@@ -26,6 +26,7 @@
     price: data.price,
     levTouched: false,
     edited: new Set(),
+    tpKey: 'tp', // 'tp1' hoặc 'tp' (TP2)
     sending: false,
     done: false,
   };
@@ -37,12 +38,18 @@
   const show = (v) => v.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 7 });
   const reference = () => (state.mode === 'trigger' ? number($('triggerPx').value) : state.price);
 
+  /** Giá TP1 / TP2 của kèo; chọn ngược chiều thì là % mặc định. */
+  function tpValue(key) {
+    const plan = data.plan?.side === state.side ? data.plan : null;
+    return plan?.[key] ? show(plan[key]) : data[key] ? `${data[key]}%` : '';
+  }
+
   /** Điền Entry / SL / TP đúng như tin tín hiệu; chọn ngược chiều kèo thì dùng % mặc định. Ô đã tự sửa giữ nguyên. */
   function fillDefaults() {
     const plan = data.plan?.side === state.side ? data.plan : null;
     const values = {
       triggerPx: plan ? show(plan.entry) : '',
-      tp: plan ? show(plan.tp) : `${data.tp}%`,
+      tp: tpValue(state.tpKey),
       sl: plan ? show(plan.sl) : `${data.sl}%`,
     };
     for (const [id, value] of Object.entries(values)) if (!state.edited.has(id)) $(id).value = value;
@@ -127,6 +134,10 @@
     const passed = state.mode === 'trigger' && data.plan?.side === state.side && number($('triggerPx').value) >= state.price;
     $('warn').textContent = passed ? '⚠️ Giá đã xuống tới Entry của kèo: lệnh kích hoạt chỉ khớp khi giá quay LÊN lại mốc này.' : '';
     $('error').textContent = error || '';
+    for (const button of $('tpChips').children) {
+      const value = tpValue(button.dataset.v);
+      button.classList.toggle('on', Boolean(value) && $('tp').value === value);
+    }
     const live = state.account === 'live';
     const submit = $('submit');
     submit.classList.toggle('live', live);
@@ -205,6 +216,16 @@
     state.edited.add(event.target.id);
     render();
   });
+  // Link của tín hiệu cũ không có TP1
+  $('tpChips').hidden = !data.tp1;
+  $('tpChips').onclick = (event) => {
+    const key = event.target.dataset.v;
+    if (!key) return;
+    state.tpKey = key;
+    state.edited.delete('tp');
+    $('tp').value = tpValue(key);
+    render();
+  };
   $('submit').onclick = submit;
   tg?.ready();
   tg?.expand();

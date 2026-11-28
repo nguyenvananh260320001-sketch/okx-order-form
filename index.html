@@ -30,6 +30,8 @@
   small { display: block; font-size: 12px; color: var(--hint); min-height: 16px; }
   .chips { display: flex; gap: 6px; margin-top: 6px; }
   .chips button { flex: 1; padding: 5px 0; border: 0; border-radius: 8px; background: var(--box); color: var(--fg); font: inherit; font-size: 13px; }
+  #tpChips button { padding: 8px 4px; border: 2px solid transparent; font-weight: 600; }
+  #tpChips button.on { border-color: var(--accent); }
   #money { font-weight: 600; margin-top: 8px; }
   #warn { color: #c77700; font-size: 13px; margin-top: 4px; }
   #error { color: var(--red); font-weight: 600; min-height: 20px; margin: 6px 0 4px; }
@@ -54,6 +56,7 @@
     <label><span>TP (giá hoặc %)</span><input id="tp" autocomplete="off" placeholder="trống = không đặt"><small id="tpInfo"></small></label>
     <label><span>SL (giá hoặc %)</span><input id="sl" autocomplete="off" placeholder="trống = không đặt"><small id="slInfo"></small></label>
   </div>
+  <div class="chips" id="tpChips"><button data-v="tp1">🎯 TP1</button><button data-v="tp">🏆 TP2</button></div>
   <div id="money"></div>
   <div id="warn"></div>
   <div id="error"></div>

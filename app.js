@@ -13,18 +13,21 @@
   }
 
   const data = readData();
-  if (!data?.accounts) {
-    $('error').textContent = 'Hãy mở phiếu từ nút trong Telegram.';
+  if (data?.v !== 2) {
+    $('error').textContent = 'Hãy bấm VÀO LỆNH trên một tín hiệu mới.';
     return;
   }
 
   const swap = data.type === 'SWAP';
   const state = {
-    account: data.accounts.demo ? 'demo' : 'live',
+    account: data.accounts.includes('demo') ? 'demo' : 'live',
     mode: 'market',
     side: swap ? data.hint : 'LONG',
+    price: data.price,
     levTouched: false,
+    usdTouched: false,
     sending: false,
+    done: false,
   };
 
   const number = (text) => {
@@ -32,7 +35,18 @@
     return /^(\d+(\.\d*)?|\.\d+)$/.test(clean) && Number(clean) > 0 ? Number(clean) : null;
   };
   const show = (v) => v.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 7 });
-  const info = () => data.accounts[state.account];
+  const reference = () => (state.mode === 'trigger' ? number($('triggerPx').value) : state.price);
+
+  /** Vốn theo quản lý rủi ro: đòn bẩy = 1 / khoảng cách SL, chạm SL mất `data.risk` USD. */
+  function autoSizing(ref) {
+    const sl = level('sl', ref).value;
+    if (!ref || !sl) return null;
+    const dist = Math.abs(sl - ref) / ref;
+    if (!swap) return { dist, usd: data.risk, lev: 1 };
+    const wanted = Math.max(1, Math.floor(1 / dist + 1e-9));
+    const lev = Math.min(wanted, data.maxLev);
+    return { dist, lev, usd: lev < wanted ? Math.round((data.risk / (dist * lev)) * 100) / 100 : data.risk };
+  }
 
   function level(kind, ref) {
     const text = $(kind).value.trim();
@@ -54,12 +68,17 @@
     if (state.mode === 'trigger') {
       const trigger = number($('triggerPx').value);
       if (!trigger) return 'Nhập giá kích hoạt';
-      if (trigger === info().price) return 'Giá kích hoạt phải khác giá hiện tại';
+      if (trigger === state.price) return 'Giá kích hoạt phải khác giá hiện tại';
     }
     const usd = number($('usdt').value);
     if (!usd) return 'Nhập số USD';
     if (usd > data.maxUsdt) return `Tối đa ${data.maxUsdt} USD mỗi lệnh`;
-    if (swap && !(Number.isInteger(lev) && lev >= 1 && lev <= info().maxLev)) return `Đòn bẩy từ 1 đến ${info().maxLev}`;
+    if (swap && !(Number.isInteger(lev) && lev >= 1 && lev <= data.maxLev)) return `Đòn bẩy từ 1 đến ${data.maxLev}`;
+    if (swap && data.cross) {
+      if (!$('sl').value.trim()) return 'Bắt buộc có SL';
+      const sizing = autoSizing(reference());
+      if (sizing && sizing.dist * lev > 1.05) return `SL cách ${(sizing.dist * 100).toFixed(2)}%: đòn bẩy tối đa x${Math.max(1, Math.floor(1 / sizing.dist + 1e-9))}`;
+    }
     return null;
   }
 
@@ -67,15 +86,28 @@
     for (const group of ['account', 'mode', 'side']) {
       for (const button of $(group).children) button.classList.toggle('on', button.dataset.v === state[group]);
     }
-    for (const button of $('account').children) button.disabled = !data.accounts[button.dataset.v];
-    const suggested = info().lev[state.side || 'LONG'];
-    if (swap && !state.levTouched) $('leverage').value = suggested;
-    $('price').textContent = `Giá lúc mở: ${show(info().price)}`;
-    $('levLabel').textContent = `Đòn bẩy (gợi ý x${suggested})`;
+    for (const button of $('account').children) button.disabled = !data.accounts.includes(button.dataset.v);
     $('triggerRow').hidden = state.mode !== 'trigger';
-
-    const ref = state.mode === 'trigger' ? number($('triggerPx').value) : info().price;
+    const ref = reference();
+    const sizing = autoSizing(ref);
+    if (sizing) {
+      if (swap && !state.levTouched) $('leverage').value = sizing.lev;
+      if (!state.usdTouched) $('usdt').value = sizing.usd;
+    }
+    $('price').textContent = `Giá hiện tại: ${show(state.price)}`;
+    $('levLabel').textContent = `Đòn bẩy (tối đa x${data.maxLev})`;
     const lev = swap ? number($('leverage').value) : 1;
+    const usd = number($('usdt').value);
+    const notional = usd && lev ? usd * lev : 0;
+    const gain = (kind) => {
+      const value = level(kind, ref).value;
+      return value && notional ? (notional * Math.abs(value - ref)) / ref : null;
+    };
+    const loss = gain('sl');
+    const profit = gain('tp');
+    $('money').textContent = notional
+      ? `💼 Lệnh $${+notional.toFixed(2)} | Chạm SL: ${loss ? `-$${loss.toFixed(2)}` : 'không giới hạn'} | TP: ${profit ? `+$${profit.toFixed(2)}` : 'không đặt'}`
+      : '';
     let error = problem(lev);
     for (const kind of ['tp', 'sl']) {
       const result = level(kind, ref);
@@ -91,28 +123,40 @@
     const live = state.account === 'live';
     const submit = $('submit');
     submit.classList.toggle('live', live);
-    submit.disabled = Boolean(error) || state.sending;
-    submit.textContent = live ? 'ĐẶT LỆNH TIỀN THẬT' : 'Đặt lệnh DEMO';
+    submit.disabled = Boolean(error) || state.sending || state.done;
+    submit.textContent = state.done ? '✅ Đã gửi, xem kết quả trong chat' : state.sending ? 'Đang gửi...' : live ? 'ĐẶT LỆNH TIỀN THẬT' : 'Đặt lệnh DEMO';
   }
 
-  function send() {
-    if (state.sending) return;
+  async function send() {
+    if (state.sending || state.done) return;
     state.sending = true;
     render();
-    // Telegram tự đóng popup sau khi gửi
-    tg.sendData(
-      JSON.stringify({
-        sid: data.sid,
-        account: state.account,
-        mode: state.mode,
-        side: state.side,
-        triggerPx: state.mode === 'trigger' ? $('triggerPx').value.trim() : '',
-        usdt: $('usdt').value.trim(),
-        leverage: swap ? $('leverage').value.trim() : '',
-        tp: $('tp').value.trim(),
-        sl: $('sl').value.trim(),
-      }),
-    );
+    const order = {
+      instId: data.instId,
+      type: data.type,
+      account: state.account,
+      mode: state.mode,
+      side: state.side,
+      triggerPx: state.mode === 'trigger' ? $('triggerPx').value.trim() : '',
+      usdt: $('usdt').value.trim(),
+      leverage: swap ? $('leverage').value.trim() : '',
+      tp: $('tp').value.trim(),
+      sl: $('sl').value.trim(),
+    };
+    try {
+      // text/plain: gửi thẳng, không cần bước hỏi trước của trình duyệt
+      const res = await fetch(data.relay, { method: 'POST', headers: { 'content-type': 'text/plain' }, body: JSON.stringify({ initData: tg.initData, order }) });
+      if (!res.ok) throw new Error(res.status);
+      state.done = true;
+      render();
+      setTimeout(() => tg.close(), 900);
+    } catch {
+      // Không rõ đã tới trạm chưa: không cho bấm lại ngay trong popup này
+      state.done = true;
+      render();
+      $('submit').textContent = 'Chưa chắc đã gửi';
+      $('error').textContent = 'Lỗi mạng. Đợi 10 giây xem chat; nếu không có tin thì đóng popup và bấm VÀO LỆNH lại.';
+    }
   }
 
   function submit() {
@@ -130,14 +174,15 @@
   $('side').hidden = !swap;
   $('levRow').hidden = !swap;
   if (!swap) $('usdtRow').classList.add('wide');
-  $('usdtLabel').textContent = `${swap ? 'Ký quỹ' : 'Số'} USD (≤${data.maxUsdt})`;
+  $('usdtLabel').textContent = `${swap ? 'Vốn lệnh' : 'Số'} USD (≤${data.maxUsdt})`;
   $('tp').value = `${data.tp}%`;
   $('sl').value = `${data.sl}%`;
-  for (const amount of [5, 10, 20, 50, 100].filter((v) => v <= data.maxUsdt)) {
+  for (const amount of [1, 2, 5, 10, 20].filter((v) => v <= data.maxUsdt)) {
     const chip = document.createElement('button');
     chip.textContent = `$${amount}`;
     chip.onclick = () => {
       $('usdt').value = amount;
+      state.usdTouched = true;
       render();
     };
     $('usdChips').append(chip);
@@ -151,10 +196,26 @@
   }
   document.addEventListener('input', (event) => {
     if (event.target.id === 'leverage') state.levTouched = true;
+    if (event.target.id === 'usdt') state.usdTouched = true;
     render();
   });
   $('submit').onclick = submit;
   tg?.ready();
   tg?.expand();
   render();
+
+  async function refreshPrice() {
+    try {
+      const res = await fetch(`https://www.okx.com/api/v5/market/ticker?instId=${encodeURIComponent(data.instId)}`);
+      const last = Number((await res.json()).data?.[0]?.last);
+      if (last > 0) {
+        state.price = last;
+        render();
+      }
+    } catch {
+      /* giữ giá cũ */
+    }
+  }
+  refreshPrice();
+  setInterval(refreshPrice, 4000);
 })();

@@ -25,7 +25,6 @@
     side: swap ? data.hint : 'LONG',
     price: data.price,
     levTouched: false,
-    usdTouched: false,
     sending: false,
     done: false,
   };
@@ -37,15 +36,12 @@
   const show = (v) => v.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 7 });
   const reference = () => (state.mode === 'trigger' ? number($('triggerPx').value) : state.price);
 
-  /** Vốn theo quản lý rủi ro: đòn bẩy = 1 / khoảng cách SL, chạm SL mất `data.risk` USD. */
+  /** Đòn bẩy theo quản lý vốn: 1 / khoảng cách SL, chạm SL mất 100% vốn lệnh (vốn do người dùng nhập). */
   function autoSizing(ref) {
     const sl = level('sl', ref).value;
     if (!ref || !sl) return null;
     const dist = Math.abs(sl - ref) / ref;
-    if (!swap) return { dist, usd: data.risk, lev: 1 };
-    const wanted = Math.max(1, Math.floor(1 / dist + 1e-9));
-    const lev = Math.min(wanted, data.maxLev);
-    return { dist, lev, usd: lev < wanted ? Math.round((data.risk / (dist * lev)) * 100) / 100 : data.risk };
+    return { dist, lev: swap ? Math.min(Math.max(1, Math.floor(1 / dist + 1e-9)), data.maxLev) : 1 };
   }
 
   function level(kind, ref) {
@@ -90,10 +86,7 @@
     $('triggerRow').hidden = state.mode !== 'trigger';
     const ref = reference();
     const sizing = autoSizing(ref);
-    if (sizing) {
-      if (swap && !state.levTouched) $('leverage').value = sizing.lev;
-      if (!state.usdTouched) $('usdt').value = sizing.usd;
-    }
+    if (sizing && swap && !state.levTouched) $('leverage').value = sizing.lev;
     $('price').textContent = `Giá hiện tại: ${show(state.price)}`;
     $('levLabel').textContent = `Đòn bẩy (tối đa x${data.maxLev})`;
     const lev = swap ? number($('leverage').value) : 1;
@@ -106,7 +99,7 @@
     const loss = gain('sl');
     const profit = gain('tp');
     $('money').textContent = notional
-      ? `💼 Lệnh $${+notional.toFixed(2)} | Chạm SL: ${loss ? `-$${loss.toFixed(2)}` : 'không giới hạn'} | TP: ${profit ? `+$${profit.toFixed(2)}` : 'không đặt'}`
+      ? `💼 Lệnh $${+notional.toFixed(2)} | Chạm SL: ${loss ? `-$${loss.toFixed(2)} (${((loss / usd) * 100).toFixed(0)}% vốn)` : 'không giới hạn'} | TP: ${profit ? `+$${profit.toFixed(2)}` : 'không đặt'}`
       : '';
     let error = problem(lev);
     for (const kind of ['tp', 'sl']) {
@@ -182,7 +175,6 @@
     chip.textContent = `$${amount}`;
     chip.onclick = () => {
       $('usdt').value = amount;
-      state.usdTouched = true;
       render();
     };
     $('usdChips').append(chip);
@@ -196,7 +188,6 @@
   }
   document.addEventListener('input', (event) => {
     if (event.target.id === 'leverage') state.levTouched = true;
-    if (event.target.id === 'usdt') state.usdTouched = true;
     render();
   });
   $('submit').onclick = submit;

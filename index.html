@@ -31,6 +31,7 @@
   .chips { display: flex; gap: 6px; margin-top: 6px; }
   .chips button { flex: 1; padding: 5px 0; border: 0; border-radius: 8px; background: var(--box); color: var(--fg); font: inherit; font-size: 13px; }
   #money { font-weight: 600; margin-top: 8px; }
+  #warn { color: #c77700; font-size: 13px; margin-top: 4px; }
   #error { color: var(--red); font-weight: 600; min-height: 20px; margin: 6px 0 4px; }
   #submit { width: 100%; padding: 12px; border: 0; border-radius: 12px; background: var(--accent); color: #fff; font: inherit; font-weight: 700; }
   #submit.live { background: var(--red); }
@@ -54,6 +55,7 @@
     <label><span>SL (giá hoặc %)</span><input id="sl" autocomplete="off" placeholder="trống = không đặt"><small id="slInfo"></small></label>
   </div>
   <div id="money"></div>
+  <div id="warn"></div>
   <div id="error"></div>
   <button id="submit" disabled>Đặt lệnh</button>
   <script src="app.js"></script>

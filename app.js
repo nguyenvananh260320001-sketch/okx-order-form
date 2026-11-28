@@ -21,10 +21,11 @@
   const swap = data.type === 'SWAP';
   const state = {
     account: data.accounts.includes('demo') ? 'demo' : 'live',
-    mode: 'market',
+    mode: data.plan ? 'trigger' : 'market',
     side: swap ? data.hint : 'LONG',
     price: data.price,
     levTouched: false,
+    edited: new Set(),
     sending: false,
     done: false,
   };
@@ -36,12 +37,23 @@
   const show = (v) => v.toLocaleString('en-US', { useGrouping: false, maximumSignificantDigits: 7 });
   const reference = () => (state.mode === 'trigger' ? number($('triggerPx').value) : state.price);
 
+  /** Điền Entry / SL / TP đúng như tin tín hiệu; chọn ngược chiều kèo thì dùng % mặc định. Ô đã tự sửa giữ nguyên. */
+  function fillDefaults() {
+    const plan = data.plan?.side === state.side ? data.plan : null;
+    const values = {
+      triggerPx: plan ? show(plan.entry) : '',
+      tp: plan ? show(plan.tp) : `${data.tp}%`,
+      sl: plan ? show(plan.sl) : `${data.sl}%`,
+    };
+    for (const [id, value] of Object.entries(values)) if (!state.edited.has(id)) $(id).value = value;
+  }
+
   /** Đòn bẩy theo quản lý vốn: 1 / khoảng cách SL, chạm SL mất 100% vốn lệnh (vốn do người dùng nhập). */
   function autoSizing(ref) {
     const sl = level('sl', ref).value;
     if (!ref || !sl) return null;
     const dist = Math.abs(sl - ref) / ref;
-    return { dist, lev: swap ? Math.min(Math.max(1, Math.floor(1 / dist + 1e-9)), data.maxLev) : 1 };
+    return { dist, lev: swap ? Math.min(Math.max(1, Math.floor(1 / dist + 0.05)), data.maxLev) : 1 };
   }
 
   function level(kind, ref) {
@@ -73,7 +85,7 @@
     if (swap && data.cross) {
       if (!$('sl').value.trim()) return 'Bắt buộc có SL';
       const sizing = autoSizing(reference());
-      if (sizing && sizing.dist * lev > 1.05) return `SL cách ${(sizing.dist * 100).toFixed(2)}%: đòn bẩy tối đa x${Math.max(1, Math.floor(1 / sizing.dist + 1e-9))}`;
+      if (sizing && sizing.dist * lev > 1.05) return `SL cách ${(sizing.dist * 100).toFixed(2)}%: đòn bẩy tối đa x${Math.max(1, Math.floor(1 / sizing.dist + 0.05))}`;
     }
     return null;
   }
@@ -112,6 +124,8 @@
       }
       $(`${kind}Info`).textContent = note;
     }
+    const passed = state.mode === 'trigger' && data.plan?.side === state.side && number($('triggerPx').value) >= state.price;
+    $('warn').textContent = passed ? '⚠️ Giá đã xuống tới Entry của kèo: lệnh kích hoạt chỉ khớp khi giá quay LÊN lại mốc này.' : '';
     $('error').textContent = error || '';
     const live = state.account === 'live';
     const submit = $('submit');
@@ -168,8 +182,7 @@
   $('levRow').hidden = !swap;
   if (!swap) $('usdtRow').classList.add('wide');
   $('usdtLabel').textContent = `${swap ? 'Vốn lệnh' : 'Số'} USD (≤${data.maxUsdt})`;
-  $('tp').value = `${data.tp}%`;
-  $('sl').value = `${data.sl}%`;
+  fillDefaults();
   for (const amount of [1, 2, 5, 10, 20].filter((v) => v <= data.maxUsdt)) {
     const chip = document.createElement('button');
     chip.textContent = `$${amount}`;
@@ -183,11 +196,13 @@
     $(group).onclick = (event) => {
       const value = event.target.dataset.v;
       if (value) state[group] = value;
+      if (group === 'side') fillDefaults();
       render();
     };
   }
   document.addEventListener('input', (event) => {
     if (event.target.id === 'leverage') state.levTouched = true;
+    state.edited.add(event.target.id);
     render();
   });
   $('submit').onclick = submit;

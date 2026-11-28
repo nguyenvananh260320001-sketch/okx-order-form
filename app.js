@@ -131,8 +131,16 @@
       }
       $(`${kind}Info`).textContent = note;
     }
-    const passed = state.mode === 'trigger' && data.plan?.side === state.side && number($('triggerPx').value) >= state.price;
-    const warnings = passed ? ['⚠️ Giá đã xuống tới Entry của kèo: lệnh kích hoạt chỉ khớp khi giá quay LÊN lại mốc này.'] : [];
+    const plan = data.plan?.side === state.side ? data.plan : null;
+    const trigger = number($('triggerPx').value);
+    // Kèo limit SHORT chờ giá LÊN tới Entry; các kèo còn lại chờ giá XUỐNG tới Entry
+    const waitUp = Boolean(plan?.limit) && state.side === 'SHORT';
+    const passed = state.mode === 'trigger' && plan && trigger && (waitUp ? trigger <= state.price : trigger >= state.price);
+    const warnings = passed ? [`⚠️ Giá đã tới Entry của kèo: lệnh kích hoạt chỉ khớp khi giá quay ${waitUp ? 'XUỐNG' : 'LÊN'} lại mốc này.`] : [];
+    if (plan?.expiresAt && state.mode === 'trigger') {
+      const left = Math.ceil((plan.expiresAt - Date.now()) / 60000);
+      warnings.push(left > 0 ? `⏱ Kèo SMC còn hiệu lực ${left} phút, chưa khớp thì bot tự huỷ.` : '⛔ Kèo SMC đã hết hạn chờ khớp.');
+    }
     // Cô lập: ước tính thanh lý ≈ 1/đòn bẩy - ký quỹ duy trì và phí (~0.6%)
     const sizingNow = autoSizing(ref);
     if (swap && !data.cross && lev && sizingNow) {
@@ -174,6 +182,8 @@
       leverage: swap ? $('leverage').value.trim() : '',
       tp: $('tp').value.trim(),
       sl: $('sl').value.trim(),
+      // Hạn chờ khớp của kèo SMC: chỉ gửi khi đặt đúng chiều kèo
+      expiresAt: state.mode === 'trigger' && data.plan?.side === state.side ? data.plan.expiresAt : undefined,
     };
     try {
       // text/plain: gửi thẳng, không cần bước hỏi trước của trình duyệt

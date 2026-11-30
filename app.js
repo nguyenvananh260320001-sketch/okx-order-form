@@ -26,7 +26,7 @@
     price: data.price,
     levTouched: false,
     edited: new Set(),
-    tpKey: 'tp', // 'tp1' hoặc 'tp' (TP2)
+    tpKey: 'tp', // 'tp1' hoặc 'tp' (TP2); mặc định TP2
     sending: false,
     done: false,
   };
@@ -52,15 +52,22 @@
       tp: tpValue(state.tpKey),
       sl: plan ? show(plan.sl) : `${data.sl}%`,
     };
+    // Kèo có tính sẵn vốn ký quỹ theo rủi ro cố định
+    if (plan?.usdt) values.usdt = String(Math.min(plan.usdt, data.maxUsdt));
+    else if (data.plan?.usdt) values.usdt = '';
     for (const [id, value] of Object.entries(values)) if (!state.edited.has(id)) $(id).value = value;
   }
 
-  /** Đòn bẩy theo quản lý vốn: 1 / khoảng cách SL, chạm SL mất 100% vốn lệnh (vốn do người dùng nhập). */
+  /** Đòn bẩy gợi ý theo khoảng cách SL (an toàn: giá thanh lý nằm ngoài SL). */
   function autoSizing(ref) {
     const sl = level('sl', ref).value;
     if (!ref || !sl) return null;
     const dist = Math.abs(sl - ref) / ref;
-    return { dist, lev: swap ? Math.min(Math.max(1, Math.floor(1 / dist + 0.05)), data.maxLev) : 1 };
+    if (!swap) return { dist, lev: 1 };
+    // Đúng chiều kèo: đòn bẩy an toàn của kèo, SL bị nới rộng thì hạ theo. Ngoài kèo: công thức an toàn 0.65 / SL
+    const plan = data.plan?.side === state.side ? data.plan : null;
+    const safe = Math.max(1, Math.min(Math.floor(0.65 / dist + 1e-9), 20));
+    return { dist, lev: Math.min(plan?.leverage ? Math.min(plan.leverage, safe) : safe, data.maxLev) };
   }
 
   function level(kind, ref) {
@@ -106,6 +113,12 @@
     const ref = reference();
     const sizing = autoSizing(ref);
     if (sizing && swap && !state.levTouched) $('leverage').value = sizing.lev;
+    // Vốn ký quỹ theo rủi ro cố định: tính lại theo giá vào, SL và đòn bẩy đang chọn (tới khi bạn tự nhập vốn)
+    const risk = data.plan?.side === state.side ? data.plan.risk : null;
+    const chosen = number($('leverage').value);
+    if (risk && sizing && chosen && !state.edited.has('usdt')) {
+      $('usdt').value = String(Math.min(Math.ceil((risk / sizing.dist / chosen) * 100) / 100, data.maxUsdt));
+    }
     $('price').textContent = `Giá hiện tại: ${show(state.price)}`;
     $('levLabel').textContent = `Đòn bẩy (tối đa x${data.maxLev})`;
     const lev = swap ? number($('leverage').value) : 1;
@@ -223,6 +236,7 @@
     chip.textContent = `$${amount}`;
     chip.onclick = () => {
       $('usdt').value = amount;
+      state.edited.add('usdt');
       render();
     };
     $('usdChips').append(chip);
